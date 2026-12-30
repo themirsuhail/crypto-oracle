@@ -82,6 +82,19 @@ def _calibrate_confidence(
     return round(max(18.0, min(88.0, base)), 1)
 
 
+_CCY_SYM = {"USD": "$", "INR": "₹", "EUR": "€", "GBP": "£"}
+
+
+def _fmt_px(val: float, fx_rate: float, currency: str = "USD") -> str:
+    px = _round_px(val, fx_rate)
+    sym = _CCY_SYM.get(currency.upper(), f"{currency.upper()} ")
+    if abs(px) >= 10:
+        return f"{sym}{px:,.2f}"
+    if abs(px) >= 0.1:
+        return f"{sym}{px:,.4f}"
+    return f"{sym}{px:,.6f}"
+
+
 def build_trade_plans(
     df_scored: pd.DataFrame,
     tech: Dict[str, Any],
@@ -93,6 +106,7 @@ def build_trade_plans(
     analog_long: Dict[str, Any],
     fx_rate: float = 1.0,
     live_sources_count: int = 3,
+    currency: str = "USD",
 ) -> tuple[TradePlan, TradePlan]:
     """Generate grounded Short-Duration and Long-Duration (>= 365d) entry/exit trade plans."""
     last = df_scored.iloc[-1]
@@ -218,10 +232,10 @@ def build_trade_plans(
 
     st_rationale = [
         f"Current spot is in a {tech.get('trend_regime', 'mixed')} regime with RSI(14) at {rsi:.1f} and daily ATR of {atr_pct*100:.2f}%.",
-        f"Entry zone ({_round_px(st_zone_low, fx_rate)}–{_round_px(st_zone_high, fx_rate)}) is anchored to causal swing support ({_round_px(s1, fx_rate)}) with a {geo_disc*100:.1f}% geopolitical volatility buffer.",
-        f"Target exit ({_round_px(st_target_base, fx_rate)}) blends resistance ({_round_px(r1, fx_rate)}) with empirical 30-day forward returns from {analog_short.get('sample_count', 0)} matching historical episodes."
+        f"Entry zone ({_fmt_px(st_zone_low, fx_rate, currency)}–{_fmt_px(st_zone_high, fx_rate, currency)}) is anchored to causal swing support ({_fmt_px(s1, fx_rate, currency)}) with a {geo_disc*100:.1f}% geopolitical volatility buffer.",
+        f"Target exit ({_fmt_px(st_target_base, fx_rate, currency)}) blends resistance ({_fmt_px(r1, fx_rate, currency)}) with empirical 30-day forward returns from {analog_short.get('sample_count', 0)} matching historical episodes."
         if analog_short.get("available")
-        else f"Target exit ({_round_px(st_target_base, fx_rate)}) is anchored to pivot resistance ({_round_px(r1, fx_rate)}) and 3.2× ATR expansion.",
+        else f"Target exit ({_fmt_px(st_target_base, fx_rate, currency)}) is anchored to pivot resistance ({_fmt_px(r1, fx_rate, currency)}) and 3.2× ATR expansion.",
         f"Out-of-sample short-term strategy backtest ({bt_st_oos.get('start_date', '')} → {bt_st_oos.get('end_date', '')}): {bt_st_oos.get('win_rate_pct', 0):.1f}% win rate across {bt_st_oos.get('total_trades', 0)} trades, total return {bt_st_oos.get('total_return_pct', 0):+.1f}% (vs B&H {bt_st_oos.get('buy_and_hold_return_pct', 0):+.1f}%).",
     ]
     st_risks = [
@@ -353,12 +367,12 @@ def build_trade_plans(
     ]
 
     lt_rationale = [
-        f"Mayer Multiple is {mayer:.2f}× (price vs 200-day SMA {_round_px(sma200, fx_rate)}) with a {dd_ath:.1f}% drawdown from all-time high — key anchor for 1+ year entries.",
+        f"Mayer Multiple is {mayer:.2f}× (price vs 200-day SMA {_fmt_px(sma200, fx_rate, currency)}) with a {dd_ath:.1f}% drawdown from all-time high — key anchor for 1+ year entries.",
         f"Macro cycle context: {cycle.get('phase', 'Unknown')} ({cycle.get('days_since_halving', 'n/a')} days since last halving on {cycle.get('last_halving_date', 'n/a')}).",
         f"Historical 365-day analog episodes ({analog_long.get('sample_count', 0)} matched regimes): {analog_long.get('positive_rate_pct', 0):.1f}% were positive after 1 year with median return {analog_long.get('p50_pct', 0):+.1f}%."
         if analog_long.get("available")
         else "Limited full-year analog history; targets incorporate structural ATH recovery and 200D SMA multiples.",
-        f"Exit window is strictly enforced ≥ {MIN_LONG_HOLD_DAYS} days post-entry ({lt_exit_start.isoformat()} to {lt_exit_end.isoformat()}) targeting base exit {_round_px(lt_target_base, fx_rate)} (bull {_round_px(lt_target_bull, fx_rate)}).",
+        f"Exit window is strictly enforced ≥ {MIN_LONG_HOLD_DAYS} days post-entry ({lt_exit_start.isoformat()} to {lt_exit_end.isoformat()}) targeting base exit {_fmt_px(lt_target_base, fx_rate, currency)} (bull {_fmt_px(lt_target_bull, fx_rate, currency)}).",
     ]
     lt_risks = [
         "1+ year crypto cycles can experience interim 30–60% drawdowns even within ultimately profitable holding windows; stagger entries (DCA) rather than lump-sum.",

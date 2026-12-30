@@ -78,9 +78,19 @@
     try {
       const url = `/api/analyze/${encodeURIComponent(cleanSym)}?currency=${encodeURIComponent(state.currency)}&refresh=${refresh}`;
       const res = await fetch(url);
-      const data = await res.json();
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      let data = null;
+      if (ct.includes("application/json")) {
+        data = await res.json();
+      } else {
+        const text = await res.text();
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${text.slice(0, 140) || res.statusText}`);
+        }
+        throw new Error(`Unexpected non-JSON response (${ct || "unknown"})`);
+      }
       if (!res.ok) {
-        throw new Error(data.detail || `Request failed (${res.status})`);
+        throw new Error((data && data.detail) || `Request failed (${res.status})`);
       }
       state.report = data;
       renderAll();
@@ -94,6 +104,9 @@
       });
     } catch (err) {
       $("loading-panel").classList.add("hidden");
+      if (state.report) {
+        $("dashboard").classList.remove("hidden");
+      }
       $("error-banner").textContent = `Could not analyze ${cleanSym}: ${err.message}`;
       $("error-banner").classList.remove("hidden");
     }
@@ -594,7 +607,7 @@
     if (data.length < 2) return;
 
     const { ctx, w, h } = setupCanvas(canvas);
-    const pad = { l: 68, r: 16, t: 18, b: 28 };
+    const pad = { l: 72, r: 28, t: 18, b: 28 };
     const pw = w - pad.l - pad.r;
     const ph = h - pad.t - pad.b;
 
@@ -608,7 +621,8 @@
     let yMin = Math.min(...vals);
     let yMax = Math.max(...vals);
     const span = yMax - yMin || 1;
-    yMin -= span * 0.06;
+    yMin -= span * 0.05;
+    if (!state.logScale) yMin = Math.max(0, yMin);
     yMax += span * 0.08;
 
     const xOf = (i) => pad.l + (i / (data.length - 1)) * pw;
@@ -623,20 +637,24 @@
     for (let g = 0; g <= 4; g++) {
       const y = pad.t + (g / 4) * ph;
       const tv = yMax - (g / 4) * (yMax - yMin);
-      const disp = state.logScale ? Math.pow(10, tv) : tv;
+      const disp = state.logScale ? Math.pow(10, tv) : Math.max(0, tv);
       ctx.beginPath();
       ctx.moveTo(pad.l, y);
       ctx.lineTo(w - pad.r, y);
       ctx.stroke();
-      const shortPx = disp >= 1000 ? `${(disp / 1000).toFixed(disp >= 100000 ? 0 : 1)}k` : disp >= 1 ? disp.toFixed(2) : disp.toFixed(4);
+      const shortPx =
+        disp >= 1000000 ? `${(disp / 1000000).toFixed(1)}M`
+        : disp >= 1000 ? `${(disp / 1000).toFixed(disp >= 100000 ? 0 : 1)}k`
+        : disp >= 1 ? disp.toFixed(0)
+        : disp.toFixed(4);
       ctx.fillText((CCY_SYM[state.currency] || "") + shortPx, pad.l - 8, y + 3);
     }
 
-    // X-axis labels
-    ctx.textAlign = "center";
+    // X-axis labels (align edges inward so dates never clip)
     const xTicks = Math.min(6, data.length);
     for (let k = 0; k < xTicks; k++) {
       const i = Math.round((k / Math.max(1, xTicks - 1)) * (data.length - 1));
+      ctx.textAlign = k === 0 ? "left" : k === xTicks - 1 ? "right" : "center";
       ctx.fillText(data[i].date.slice(0, 7), xOf(i), h - 8);
     }
 
@@ -776,7 +794,7 @@
     if (curve.length < 2) return;
 
     const { ctx, w, h } = setupCanvas(canvas);
-    const pad = { l: 64, r: 16, t: 16, b: 26 };
+    const pad = { l: 64, r: 28, t: 16, b: 26 };
     const pw = w - pad.l - pad.r;
     const ph = h - pad.t - pad.b;
 
@@ -804,9 +822,9 @@
       ctx.fillText(val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val.toFixed(0), pad.l - 8, y + 3);
     }
 
-    ctx.textAlign = "center";
     for (let k = 0; k < 5; k++) {
       const i = Math.round((k / 4) * (curve.length - 1));
+      ctx.textAlign = k === 0 ? "left" : k === 4 ? "right" : "center";
       ctx.fillText(curve[i].date.slice(0, 7), xOf(i), h - 8);
     }
 

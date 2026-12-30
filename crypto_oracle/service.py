@@ -168,6 +168,7 @@ def run_full_analysis(
         analog_long=analog_long,
         fx_rate=fx_rate,
         live_sources_count=live_count,
+        currency=ccy,
     )
 
     # Asset summary
