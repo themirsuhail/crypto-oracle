@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: crypto-oracle
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn crypto_oracle.api:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEFAULT_FEE_PCT
+        value: "0.10"
+      - key: DEFAULT_SLIPPAGE_PCT
+        value: "0.05"
+    healthCheckPath: /api/health

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crypto Oracle — Historical, Sentiment &amp; Geopolitical Entry/Exit Analyzer</title>
+  <meta name="description" content="Accuracy-focused cryptocurrency analysis combining full price history, walk-forward backtests, live internet news sentiment, Fear &amp; Greed Index, and global geopolitical volatility." />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Controls -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CO</div>
+        <div>
+          <h1 class="brand-title">Crypto Oracle</h1>
+          <p class="brand-sub">Causal Quant · News Sentiment · Geopolitical Volatility</p>
+        </div>
+      </div>
+
+      <form id="search-form" class="controls" autocomplete="off">
+        <div class="search-wrap">
+          <label for="symbol-input" class="sr-only">Cryptocurrency ticker or name</label>
+          <input id="symbol-input" type="text" value="BTC" placeholder="Ticker (BTC, ETH, SOL…)" aria-label="Cryptocurrency ticker" />
+          <div id="search-dropdown" class="search-dropdown hidden" role="listbox"></div>
+        </div>
+        <select id="currency-select" aria-label="Display currency">
+          <option value="USD" selected>USD ($)</option>
+          <option value="INR">INR (₹)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+        <button id="analyze-btn" type="submit" class="btn-primary">Analyze</button>
+        <button id="refresh-btn" type="button" class="btn-secondary" title="Bypass cache and fetch fresh live data">↻ Refresh Live</button>
+      </form>
+    </header>
+
+    <!-- Popular Coin Strip -->
+    <nav class="coin-strip" aria-label="Popular cryptocurrencies">
+      <button type="button" class="coin-chip active" data-symbol="BTC">BTC</button>
+      <button type="button" class="coin-chip" data-symbol="ETH">ETH</button>
+      <button type="button" class="coin-chip" data-symbol="SOL">SOL</button>
+      <button type="button" class="coin-chip" data-symbol="BNB">BNB</button>
+      <button type="button" class="coin-chip" data-symbol="XRP">XRP</button>
+      <button type="button" class="coin-chip" data-symbol="ADA">ADA</button>
+      <button type="button" class="coin-chip" data-symbol="AVAX">AVAX</button>
+      <button type="button" class="coin-chip" data-symbol="LINK">LINK</button>
+      <button type="button" class="coin-chip" data-symbol="DOGE">DOGE</button>
+      <button type="button" class="coin-chip" data-symbol="LTC">LTC</button>
+      <span class="strip-meta" id="generated-meta"></span>
+    </nav>
+
+    <!-- Error / Status Banner -->
+    <div id="error-banner" class="banner error hidden" role="alert"></div>
+
+    <!-- Loading Skeleton -->
+    <section id="loading-panel" class="loading-panel">
+      <div class="spinner"></div>
+      <div>
+        <div class="loading-title">Analyzing live market data, news &amp; geopolitical feeds…</div>
+        <div class="loading-sub">Fetching full daily OHLCV history, Fear &amp; Greed, VIX/DXY/Gold/Oil macro benchmarks, and global headlines.</div>
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <main id="dashboard" class="hidden">
+      <!-- Asset Summary Strip -->
+      <section class="summary-strip" aria-label="Asset summary">
+        <div class="summary-main">
+          <div class="asset-title-row">
+            <h2 id="asset-name">Bitcoin</h2>
+            <span id="asset-symbol" class="sym-tag">BTC</span>
+            <span id="trend-tag" class="meta-tag">—</span>
+          </div>
+          <div class="price-row">
+            <span id="asset-price" class="big-price">$0.00</span>
+            <span id="chg-24h" class="chg-pill">—</span>
+            <span id="history-span" class="history-span"></span>
+          </div>
+        </div>
+
+        <div class="summary-stats">
+          <div class="mini-stat">
+            <span class="stat-label">7D / 30D / 1Y</span>
+            <span id="stat-returns" class="stat-val">—</span>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">ATH / Drawdown</span>
+            <span id="stat-ath" class="stat-val">—</span>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">Fear &amp; Greed</span>
+            <span id="stat-fng" class="stat-val">—</span>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">Geopolitical Risk</span>
+            <span id="stat-geo" class="stat-val">—</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Bar -->
+      <div class="tab-bar" role="tablist">
+        <button class="tab-btn active" role="tab" data-tab="overview" aria-selected="true">Entry &amp; Exit Plans</button>
+        <button class="tab-btn" role="tab" data-tab="backtest" aria-selected="false">Accuracy &amp; Backtest</button>
+        <button class="tab-btn" role="tab" data-tab="sentiment" aria-selected="false">News &amp; Sentiment</button>
+        <button class="tab-btn" role="tab" data-tab="geopolitics" aria-selected="false">Geopolitical Volatility</button>
+      </div>
+
+      <!-- TAB 1: OVERVIEW & TRADE PLANS -->
+      <section id="tab-overview" class="tab-pane active">
+        <div class="plans-grid">
+          <article id="plan-short" class="plan-card"></article>
+          <article id="plan-long" class="plan-card"></article>
+        </div>
+
+        <!-- Full History Price Chart Card -->
+        <section class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <h3>Historic Price, Moving Averages &amp; Signals</h3>
+              <p class="panel-sub">Hover to inspect daily OHLC, RSI, Mayer Multiple, Fear &amp; Greed, and shock events.</p>
+            </div>
+            <div class="chart-controls">
+              <div class="seg-group" id="range-group">
+                <button type="button" data-range="365">1Y</button>
+                <button type="button" data-range="730">2Y</button>
+                <button type="button" data-range="1825">5Y</button>
+                <button type="button" data-range="0" class="active">ALL</button>
+              </div>
+              <label class="toggle-lbl"><input type="checkbox" id="toggle-sma" checked /> SMA 50/200</label>
+              <label class="toggle-lbl"><input type="checkbox" id="toggle-trades" checked /> Backtest Trades</label>
+              <label class="toggle-lbl"><input type="checkbox" id="toggle-shocks" checked /> Global Shocks</label>
+              <label class="toggle-lbl"><input type="checkbox" id="toggle-log" /> Log</label>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="price-chart"></canvas>
+            <div id="price-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot" style="background:#38bdf8"></i> Price</span>
+            <span><i class="dot" style="background:#f59e0b"></i> SMA 50</span>
+            <span><i class="dot" style="background:#e2e8f0"></i> SMA 200</span>
+            <span><i class="dot" style="background:#10b981"></i> Long/Swing Entry</span>
+            <span><i class="dot" style="background:#f43f5e"></i> Exit / Shock Event</span>
+          </div>
+        </section>
+
+        <!-- Technical Snapshot & Cycle Context -->
+        <div class="two-col">
+          <section class="panel">
+            <h3>Technical Indicators Snapshot</h3>
+            <div id="tech-grid" class="kv-grid"></div>
+          </section>
+          <section class="panel">
+            <h3>Bitcoin Halving Cycle &amp; Key Levels</h3>
+            <div id="cycle-grid" class="kv-grid"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 2: BACKTEST & ACCURACY -->
+      <section id="tab-backtest" class="tab-pane">
+        <div class="panel-header-bar">
+          <div>
+            <h3>Causal Walk-Forward Validation (Zero Lookahead)</h3>
+            <p class="panel-sub">Signals use only past data up to day <em>t</em>, executed at <em>t+1</em> open with 0.30% round-trip fee + slippage. Split chronologically 70% In-Sample / 30% Out-of-Sample.</p>
+          </div>
+          <div class="export-btns">
+            <a id="csv-short-link" class="btn-secondary" href="#" download>Export Short Trades CSV</a>
+            <a id="csv-long-link" class="btn-secondary" href="#" download>Export 1Y+ Trades CSV</a>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Strategy Equity Curve vs Buy &amp; Hold (Indexed to 100)</h3>
+            <div class="seg-group" id="bt-mode-group">
+              <button type="button" data-bt="short_term" class="active">Short-Term</button>
+              <button type="button" data-bt="long_term">Long-Term (1Y+)</button>
+            </div>
+          </div>
+          <div class="canvas-wrap compact">
+            <canvas id="equity-chart"></canvas>
+            <div id="equity-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="panel">
+            <h3>Short-Term Strategy Accuracy</h3>
+            <div class="table-scroll" id="bt-short-table"></div>
+          </section>
+          <section class="panel">
+            <h3>Long-Term (≥365d) Strategy Accuracy</h3>
+            <div class="table-scroll" id="bt-long-table"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Recent Backtest Trades</h3>
+              <p class="panel-sub" id="trades-sub">Showing executed causal trades for selected strategy.</p>
+            </div>
+          </div>
+          <div class="table-scroll" id="bt-trades-table"></div>
+        </section>
+
+        <section class="panel">
+          <h3>Empirical Historical Analog Matches (Similar Past Regimes)</h3>
+          <p class="panel-sub">Nearest distinct historical dates matched on RSI, Mayer Multiple, 365d drawdown, volatility, momentum, and Fear &amp; Greed.</p>
+          <div class="two-col" id="analogs-container"></div>
+        </section>
+
+        <section class="panel">
+          <h3>Theoretical Hindsight Benchmarks (Oracle Ceiling — Not Tradeable Live)</h3>
+          <p class="panel-sub">Major historical troughs-to-peaks shown purely for reference against realistic causal backtests above.</p>
+          <div class="two-col" id="oracle-container"></div>
+        </section>
+      </section>
+
+      <!-- TAB 3: NEWS & SENTIMENT -->
+      <section id="tab-sentiment" class="tab-pane">
+        <div class="two-col">
+          <section class="panel">
+            <h3>Crypto Fear &amp; Greed Index</h3>
+            <div id="fng-gauge-box" class="gauge-box"></div>
+            <div class="canvas-wrap tiny">
+              <canvas id="fng-chart"></canvas>
+            </div>
+          </section>
+          <section class="panel">
+            <h3>Composite Market Sentiment</h3>
+            <div id="sent-summary-box"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h3>Live Internet News Feed (Recency-Weighted NLP)</h3>
+            <div class="seg-group" id="news-filter-group">
+              <button type="button" data-filter="all" class="active">All</button>
+              <button type="button" data-filter="coin">Coin Specific</button>
+              <button type="button" data-filter="bullish">Bullish</button>
+              <button type="button" data-filter="bearish">Bearish</button>
+            </div>
+          </div>
+          <div id="news-list" class="news-list"></div>
+        </section>
+      </section>
+
+      <!-- TAB 4: GEOPOLITICAL VOLATILITY -->
+      <section id="tab-geopolitics" class="tab-pane">
+        <div class="two-col">
+          <section class="panel">
+            <h3>Global Political Volatility Index</h3>
+            <div id="geo-gauge-box" class="gauge-box"></div>
+            <div id="geo-pillars" class="pillars-list"></div>
+          </section>
+          <section class="panel">
+            <h3>Macro Market Stress Barometers</h3>
+            <p class="panel-sub">Cross-verifies headlines using real volatility, energy supply, safe-haven, and USD liquidity markets.</p>
+            <div id="macro-grid" class="macro-grid"></div>
+            <div id="geo-signals-box" class="signals-list"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <h3>Historical Shock Event Study (Actual Coin Reaction)</h3>
+          <p class="panel-sub">How this cryptocurrency actually moved after verified past wars, lockouts, blockades, banking crises, and tariff shocks.</p>
+          <div class="table-scroll" id="shock-table"></div>
+          <div id="regime-stats-strip" class="regime-strip"></div>
+        </section>
+
+        <section class="panel">
+          <h3>High-Severity Live Geopolitical Headlines</h3>
+          <p class="panel-sub">Monitored live across wars, armed conflicts, maritime blockades, trade tariffs, sanctions, and sovereign crises.</p>
+          <div id="geo-news-list" class="news-list"></div>
+        </section>
+      </section>
+
+      <!-- Data Sources & Disclaimer Footer -->
+      <footer class="footer">
+        <div class="sources-row" id="sources-row"></div>
+        <p class="disclaimer" id="disclaimer-text"></p>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

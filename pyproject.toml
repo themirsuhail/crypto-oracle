@@ -1,0 +1,9 @@
+[project]
+name = "crypto-oracle"
+version = "1.0.0"
+description = "Accuracy-focused cryptocurrency historical, sentiment, and geopolitical analyzer"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
